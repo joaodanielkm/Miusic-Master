@@ -7,36 +7,46 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎧</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
+
+<div id="ip-banner" class="ip-banner" hidden>
+  Músicas do YouTube Music e de gravadoras não tocam quando a jam é aberta pelo IP.
+  <a id="ip-banner-link" href="#">Abrir pelo nome do PC</a>
+  <button id="ip-banner-close" class="ip-banner-close" title="Fechar aviso">✕</button>
+</div>
 
 <!-- ===== Tela inicial ===== -->
 <section id="landing" class="landing">
   <div class="landing-card">
-    <div class="brand">
-      <span class="brand-icon">🎧</span>
-      <h1>MiusicMaster</h1>
-      <p>Jam musical em tempo real. Crie uma sala, convide a galera e montem a fila juntos.</p>
-    </div>
-
-    <label class="field">
-      <span>Seu nome</span>
-      <input id="name" maxlength="24" placeholder="Como quer ser chamado?" autocomplete="nickname">
-    </label>
-
-    <div class="landing-actions">
-      <button id="btn-create" class="btn primary big">Criar sala</button>
-      <div class="or"><span>ou entrar com código</span></div>
-      <div class="join-row">
-        <input id="code" maxlength="6" placeholder="CÓDIGO" autocapitalize="characters" spellcheck="false">
-        <button id="btn-join" class="btn big">Entrar</button>
+    <header class="brand">
+      <div class="wordmark">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true"><path d="M4 13v6 M10 8v16 M16 3v26 M22 10v12 M28 13v6"/></svg>
+        MiusicMaster
       </div>
-    </div>
-
-    <p id="landing-error" class="error" hidden></p>
-    <p class="hint">Aceita links do <b>YouTube</b>, <b>YouTube Music</b> e <b>Spotify</b>.</p>
+      <p>Sua turma,<br>no mesmo ritmo.</p>
+      <div class="vinyl" aria-hidden="true"></div>
+    </header>
+    <form class="landing-actions" id="join-form">
+      <h1>Entrar na sala</h1>
+      <label class="field">
+        <span>Seu apelido</span>
+        <input id="name" maxlength="24" placeholder="Como quer ser chamado?" autocomplete="nickname">
+      </label>
+      <label class="field">
+        <span>Código da sala</span>
+        <input id="code" maxlength="6" placeholder="Ex. ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      </label>
+      <p id="landing-error" class="error" role="alert" hidden></p>
+      <button id="btn-join" type="submit" class="btn primary big">Entrar na sala
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+      <div class="or">ou</div>
+      <button id="btn-create" type="button" class="btn big"><span aria-hidden="true">＋</span> Criar nova sala</button>
+    </form>
   </div>
+  <p class="hint">YouTube <span>·</span> YouTube Music <span>·</span> Spotify</p>
 </section>
 
 <!-- ===== Sala ===== -->
@@ -50,6 +60,7 @@
       </div>
     </div>
     <div class="topbar-actions">
+      <button id="btn-rename" class="btn">Mudar apelido</button>
       <button id="btn-copy-link" class="btn">🔗 Copiar link</button>
       <button id="btn-copy-code" class="btn">#️⃣ Copiar código</button>
       <button id="btn-leave" class="btn danger-outline">Sair</button>
@@ -85,18 +96,36 @@
         <div class="controls">
           <button id="btn-playpause" class="btn icon" title="Tocar / pausar">▶</button>
           <span class="time" id="time-cur">0:00</span>
-          <input id="seek" type="range" min="0" max="1000" value="0" step="1">
+          <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Posição na faixa">
           <span class="time" id="time-dur">0:00</span>
           <button id="btn-skip" class="btn icon" title="Pular">⏭</button>
+          <div class="volume-row" id="volume-controls">
+            <button id="btn-mute" class="btn icon sm" aria-label="Silenciar" title="Silenciar">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 9h4l5-4v14l-5-4H3z"/>
+                <path id="volume-waves" d="M16 9q3 3 0 6 M19 6q6 6 0 12"/>
+              </svg>
+            </button>
+            <input id="volume" type="range" min="0" max="100" step="1" value="80" aria-label="Volume">
+            <span class="time" id="volume-val">80%</span>
+          </div>
         </div>
-        <p class="perm-hint" id="controls-hint" hidden>Você não tem permissão para controlar a reprodução.</p>
+        <p class="perm-hint" id="controls-hint" hidden>O host controla a reprodução.</p>
+        <p class="perm-hint" id="volume-hint" hidden>No Spotify, ajuste o volume no dispositivo.</p>
       </div>
 
       <div class="card">
         <form id="add-form" class="add-form">
-          <input id="add-url" placeholder="Cole um link do YouTube, YouTube Music ou Spotify" autocomplete="off">
+          <input id="add-url" placeholder="Cole um link do YouTube, YouTube Music ou Spotify" autocomplete="off" maxlength="500">
           <button class="btn primary" id="btn-add">Adicionar</button>
         </form>
+        <div id="search-box" class="search-box" hidden>
+          <div class="search-head">
+            <span id="search-label" class="muted small"></span>
+            <button type="button" class="btn tiny" id="btn-search-close" title="Fechar resultados">✕</button>
+          </div>
+          <ul id="search-results" class="list"></ul>
+        </div>
         <p class="perm-hint" id="add-hint" hidden>Você não tem permissão para adicionar músicas.</p>
       </div>
 
@@ -117,6 +146,37 @@
 
     <!-- Barra lateral -->
     <aside class="side">
+      <section class="card chat" aria-label="Chat da sala">
+        <div class="card-head"><h2>Chat da sala</h2>
+          <button class="btn tiny" id="chat-new" hidden>Novas mensagens ↓</button>
+        </div>
+        <div id="chat-log" role="log" aria-label="Mensagens" tabindex="0"></div>
+        <div id="gif-picker" hidden>
+          <div class="media-tabs">
+            <button class="btn tiny" id="tab-gifs">GIFs</button>
+            <button class="btn tiny" id="tab-stickers">Figurinhas</button>
+            <button class="btn tiny primary" id="sticker-add" hidden>+ Criar</button>
+          </div>
+          <input id="gif-search" placeholder="Filtrar as 6 reações" aria-label="Buscar GIFs" maxlength="70" autocomplete="off">
+          <div id="gif-grid"></div>
+          <div id="gif-status" role="status"></div>
+          <a id="gif-credit" href="https://giphy.com/" target="_blank" rel="noopener noreferrer" hidden>Powered by GIPHY</a>
+        </div>
+        <div id="gif-preview" hidden>
+          <button type="button" id="gif-change" class="btn" aria-controls="gif-picker"><img alt=""><span>Trocar GIF</span></button>
+          <button type="button" id="gif-remove" class="btn danger-outline">Remover</button>
+        </div>
+        <form id="chat-form">
+          <button type="button" class="btn" id="gif-toggle" aria-expanded="false" aria-controls="gif-picker">GIF</button>
+          <button type="button" class="btn" id="sticker-toggle" title="Figurinhas" aria-label="Figurinhas" aria-controls="gif-picker" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7Q3 3 7 3H17Q21 3 21 7V14L14 21H7Q3 21 3 17Z M14 21V17Q14 14 17 14H21 M7 12Q10 16 14 12"/><circle cx="8" cy="8" r=".6"/><circle cx="14" cy="8" r=".6"/></svg>
+          </button>
+          <input id="chat-text" placeholder="Mensagem…" aria-label="Mensagem" autocomplete="off" maxlength="500">
+          <button class="btn primary" aria-label="Enviar mensagem">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 3 22 12 3 21 6 12Z M6 12H22"/></svg>
+          </button>
+        </form>
+      </section>
       <div class="card">
         <div class="card-head">
           <h2>Participantes</h2>
@@ -139,15 +199,54 @@
           <li><b>🗑 Remover</b> · pode tirar músicas dos outros e reordenar</li>
           <li><b>⏯ Controlar</b> · tocar, pausar e avançar no tempo</li>
           <li><b>⏭ Pular</b> · pular e escolher a próxima</li>
+          <li><b>📃 Playlist</b> · importar uma playlist inteira de uma vez</li>
         </ul>
       </div>
     </aside>
   </div>
 </section>
 
+<dialog id="rename-dialog" aria-labelledby="rename-heading">
+  <form id="rename-form">
+    <h2 id="rename-heading">Mudar apelido</h2>
+    <label class="field">
+      <span>Novo apelido</span>
+      <input id="new-name" maxlength="24" autocomplete="off" required>
+    </label>
+    <p class="muted small">A mudança será anunciada no chat da sala.</p>
+    <p id="rename-error" class="error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="rename-cancel">Cancelar</button>
+      <button class="btn primary" id="rename-save">Salvar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="sticker-dialog" aria-labelledby="sticker-heading">
+  <form id="sticker-form">
+    <h2 id="sticker-heading">Criar figurinha</h2>
+    <p class="muted small">Fica disponível em todas as salas, mesmo depois que você sair.</p>
+    <label class="sticker-file">
+      <img id="sticker-sample" alt="Prévia da figurinha" hidden>
+      <span>Escolher imagem ou GIF</span>
+      <input id="sticker-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" required>
+    </label>
+    <span class="small muted">PNG, JPG, WebP ou GIF · Ajuste automático até 384 px</span>
+    <label><input type="checkbox" id="sticker-square"> Recortar em quadrado</label>
+    <label class="field"><span>Nome da figurinha</span>
+      <input id="sticker-name" placeholder="ex. dj_da_galera" maxlength="32" autocomplete="off" required>
+    </label>
+    <div id="sticker-error" role="alert"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="sticker-cancel">Cancelar</button>
+      <button class="btn primary" id="sticker-save">Salvar</button>
+    </div>
+  </form>
+</dialog>
 <div id="toasts" class="toasts"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
-<script src="app.js"></script>
+<script src="stickers.js"></script>
+<script src="chat.js"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

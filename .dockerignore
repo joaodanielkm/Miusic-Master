@@ -7,3 +7,5 @@ Dockerfile
 docker-compose.yml
 .dockerignore
 .git/
+data/
+.env

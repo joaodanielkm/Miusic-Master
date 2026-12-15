@@ -14,15 +14,18 @@ public class Permissions
     public bool RemoveTracks { get; set; }
     public bool ControlPlayback { get; set; }
     public bool Skip { get; set; }
+    /// <summary>Importar playlist inteira. Começa liberado; o host pode bloquear.</summary>
+    public bool ImportPlaylists { get; set; } = true;
 
-    public static readonly string[] Names = [nameof(AddTracks), nameof(RemoveTracks), nameof(ControlPlayback), nameof(Skip)];
+    public static readonly string[] Names = [nameof(AddTracks), nameof(RemoveTracks), nameof(ControlPlayback), nameof(Skip), nameof(ImportPlaylists)];
 
     public static Permissions All() => new()
     {
         AddTracks = true,
         RemoveTracks = true,
         ControlPlayback = true,
-        Skip = true
+        Skip = true,
+        ImportPlaylists = true
     };
 
     public Permissions Clone() => (Permissions)MemberwiseClone();
@@ -33,6 +36,7 @@ public class Permissions
         nameof(RemoveTracks) => RemoveTracks,
         nameof(ControlPlayback) => ControlPlayback,
         nameof(Skip) => Skip,
+        nameof(ImportPlaylists) => ImportPlaylists,
         _ => false
     };
 
@@ -44,6 +48,7 @@ public class Permissions
             case nameof(RemoveTracks): RemoveTracks = value; return true;
             case nameof(ControlPlayback): ControlPlayback = value; return true;
             case nameof(Skip): Skip = value; return true;
+            case nameof(ImportPlaylists): ImportPlaylists = value; return true;
             default: return false;
         }
     }
@@ -51,6 +56,7 @@ public class Permissions
 
 public class Participant
 {
+    public DateTimeOffset LastMessageAt { get; set; }
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public required string ConnectionId { get; set; }
     public required string Name { get; set; }
@@ -76,6 +82,8 @@ public class Track
 
 public class Room
 {
+    public Queue<ChatMessage> Messages { get; } = new();
+    public long LastMessageId { get; set; }
     public required string Code { get; init; }
     public string HostId { get; set; } = "";
     public List<Participant> Participants { get; } = [];
@@ -127,4 +135,9 @@ public record RoomState(
     double Position,
     Permissions DefaultPermissions);
 
-public record JoinResult(string ParticipantId, RoomState State);
+public record ChatMessage(long Id, string AuthorId, string Author, string Text, string? Gif, DateTimeOffset SentAt,
+    bool IsNotice = false);
+public record JoinResult(string ParticipantId, RoomState State, ChatMessage[] Messages);
+
+/// <summary>Resultado da importação de playlist: quantas entraram, quantas a playlist tinha e por que parou.</summary>
+public record ImportResult(int Added, int Total, string? StoppedBecause);
