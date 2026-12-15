@@ -27,7 +27,13 @@ public class MetadataService(HttpClient http, ILogger<MetadataService> logger)
             var title = root.TryGetProperty("title", out var t) ? t.GetString() : null;
             var author = root.TryGetProperty("author_name", out var a) ? a.GetString() : null;
             var thumb = root.TryGetProperty("thumbnail_url", out var th) ? th.GetString() : null;
-            return new TrackMetadata(string.IsNullOrWhiteSpace(title) ? Fallback(link).Title : title!, author, thumb);
+            // só aceita miniatura https e textos de tamanho razoável
+            if (thumb is not null && (thumb.Length > 500 || !thumb.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                thumb = null;
+            return new TrackMetadata(
+                string.IsNullOrWhiteSpace(title) ? Fallback(link).Title : Clip(title!, 200),
+                author is null ? null : Clip(author, 120),
+                thumb);
         }
         catch (Exception ex)
         {
@@ -35,6 +41,8 @@ public class MetadataService(HttpClient http, ILogger<MetadataService> logger)
             return Fallback(link);
         }
     }
+
+    private static string Clip(string s, int max) => s.Length > max ? s[..max] : s;
 
     private static TrackMetadata Fallback(ParsedLink link) => new(link.Provider switch
     {

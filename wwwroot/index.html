@@ -7,9 +7,15 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎧</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
+
+<div id="ip-banner" class="ip-banner" hidden>
+  Músicas do YouTube Music e de gravadoras não tocam quando a jam é aberta pelo IP.
+  <a id="ip-banner-link" href="#">Abrir pelo nome do PC</a>
+  <button id="ip-banner-close" class="ip-banner-close" title="Fechar aviso">✕</button>
+</div>
 
 <!-- ===== Tela inicial ===== -->
 <section id="landing" class="landing">
@@ -90,13 +96,28 @@
           <button id="btn-skip" class="btn icon" title="Pular">⏭</button>
         </div>
         <p class="perm-hint" id="controls-hint" hidden>Você não tem permissão para controlar a reprodução.</p>
+
+        <div class="volume-row" title="Muda o volume só para você, sem afetar os outros nem o volume do PC">
+          <button id="btn-mute" class="btn icon sm" title="Silenciar só para você">🔊</button>
+          <input id="volume" type="range" min="0" max="100" step="1" value="80" aria-label="Seu volume">
+          <span class="time" id="volume-val">80%</span>
+          <span class="volume-label">Seu volume</span>
+        </div>
+        <p class="perm-hint" id="volume-hint" hidden>O player do Spotify não deixa o site mudar o volume: nesta faixa, ajuste pelo PC ou pelo navegador.</p>
       </div>
 
       <div class="card">
         <form id="add-form" class="add-form">
-          <input id="add-url" placeholder="Cole um link do YouTube, YouTube Music ou Spotify" autocomplete="off">
+          <input id="add-url" placeholder="Cole um link do YouTube, YouTube Music ou Spotify" autocomplete="off" maxlength="500">
           <button class="btn primary" id="btn-add">Adicionar</button>
         </form>
+        <div id="search-box" class="search-box" hidden>
+          <div class="search-head">
+            <span id="search-label" class="muted small"></span>
+            <button type="button" class="btn tiny" id="btn-search-close" title="Fechar resultados">✕</button>
+          </div>
+          <ul id="search-results" class="list"></ul>
+        </div>
         <p class="perm-hint" id="add-hint" hidden>Você não tem permissão para adicionar músicas.</p>
       </div>
 
@@ -139,6 +160,7 @@
           <li><b>🗑 Remover</b> · pode tirar músicas dos outros e reordenar</li>
           <li><b>⏯ Controlar</b> · tocar, pausar e avançar no tempo</li>
           <li><b>⏭ Pular</b> · pular e escolher a próxima</li>
+          <li><b>📃 Playlist</b> · importar uma playlist inteira de uma vez</li>
         </ul>
       </div>
     </aside>
@@ -148,6 +170,6 @@
 <div id="toasts" class="toasts"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

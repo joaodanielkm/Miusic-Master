@@ -11,12 +11,14 @@ const PERM_LABELS = {
   removeTracks: '🗑 Remover',
   controlPlayback: '⏯ Controlar',
   skip: '⏭ Pular',
+  importPlaylists: '📃 Playlist',
 };
 const PERM_SERVER = {
   addTracks: 'AddTracks',
   removeTracks: 'RemoveTracks',
   controlPlayback: 'ControlPlayback',
   skip: 'Skip',
+  importPlaylists: 'ImportPlaylists',
 };
 
 // ---------------------------------------------------------------- estado
@@ -73,6 +75,76 @@ async function invoke(method, ...args) {
   }
 }
 
+// ---------------------------------------------------------------- endereço pelo nome
+// O YouTube recusa músicas de gravadora (erro 150) quando a jam é aberta por um IP
+// (ex.: http://192.168.1.204:8080). Aberta pelo nome do PC, toca. Se o servidor tem um
+// endereço preferido e este navegador consegue alcançá-lo, vai para lá.
+const openedByIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname) || location.hostname.includes(':');
+let preferredUrl = '';
+let configPromise = null;
+function loadConfig() {
+  configPromise ??= fetch('api/config', { cache: 'no-store' })
+    .then((r) => r.json())
+    .catch(() => ({}));
+  return configPromise;
+}
+
+async function goToPreferredAddress() {
+  if (!openedByIp) return;
+  try {
+    const cfg = await loadConfig();
+    preferredUrl = (cfg.urlPreferida || '').replace(/\/+$/, '');
+    if (!preferredUrl || new URL(preferredUrl).host === location.host) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2500);
+    await fetch(preferredUrl + '/api/config', { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
+    location.replace(preferredUrl + location.pathname + location.search);
+  } catch {
+    // não deu para confirmar que este PC alcança o nome: fica no IP e oferece o link
+    showIpBanner();
+  }
+}
+
+function showIpBanner() {
+  if (!preferredUrl || sessionStorage.getItem('jam.ipBannerClosed')) return;
+  const link = $('#ip-banner-link');
+  link.textContent = `Abrir por ${preferredUrl.replace(/^https?:\/\//, '')}`;
+  link.onclick = (e) => {
+    e.preventDefault();
+    const room = roomCode ? `?room=${roomCode}` : location.search;
+    location.href = preferredUrl + location.pathname + room;
+  };
+  $('#ip-banner-close').onclick = () => {
+    sessionStorage.setItem('jam.ipBannerClosed', '1');
+    $('#ip-banner').hidden = true;
+  };
+  $('#ip-banner').hidden = false;
+}
+goToPreferredAddress();
+
+// ---------------------------------------------------------------- atualização
+// Quando o servidor é atualizado, a conexão cai e volta. Se o app.js mudou,
+// recarrega a página para ninguém ficar com a versão antiga aberta.
+const APP_JS = document.querySelector('script[src^="app.js"]')?.getAttribute('src') || 'app.js';
+let appVersion = null;
+async function fetchAppVersion() {
+  try {
+    const r = await fetch(APP_JS, { method: 'HEAD', cache: 'no-store' });
+    return r.ok ? (r.headers.get('ETag') || r.headers.get('Last-Modified')) : null;
+  } catch { return null; }
+}
+fetchAppVersion().then((v) => { appVersion = v; });
+
+async function reloadIfUpdated() {
+  if (!appVersion) return false;
+  const v = await fetchAppVersion();
+  if (!v || v === appVersion) return false;
+  toast('A jam foi atualizada. Recarregando…');
+  setTimeout(() => location.reload(), 800);
+  return true;
+}
+
 // ---------------------------------------------------------------- conexão
 async function connect() {
   if (conn) return;
@@ -89,6 +161,7 @@ async function connect() {
 
   conn.onreconnecting(() => toast('Conexão instável, reconectando…'));
   conn.onreconnected(async () => {
+    if (await reloadIfUpdated()) return;
     // O servidor nos removeu da sala quando a conexão caiu: entramos de novo.
     if (!roomCode) return;
     try {
@@ -100,7 +173,8 @@ async function connect() {
       leaveToLanding('A sala foi encerrada enquanto você estava desconectado.');
     }
   });
-  conn.onclose(() => {
+  conn.onclose(async () => {
+    if (await reloadIfUpdated()) return;
     if (roomCode) leaveToLanding('Conexão perdida com o servidor.');
   });
 
@@ -182,16 +256,37 @@ function initRoom() {
 
   $('#add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const url = $('#add-url').value.trim();
-    if (!url) return;
+    const text = $('#add-url').value.trim();
+    if (!text) return;
     $('#btn-add').disabled = true;
     try {
-      await invoke('AddTrack', url);
+      if (!looksLikeLink(text)) {
+        await searchYouTube(text);
+        return;
+      }
+      const playlist = playlistInfo(text);
+      if (playlist && !can('importPlaylists')) {
+        if (!playlist.hasVideo) {
+          toast('O host bloqueou a importação de playlists. Adicione as músicas uma por uma.', true);
+          return;
+        }
+        await invoke('AddTrack', text);
+        toast('O host bloqueou playlists: entrou só esta música.');
+      } else if (playlist && (!playlist.hasVideo || confirm('Esse link é de uma playlist. Importar a playlist inteira?\n\nOK = playlist inteira · Cancelar = só esta música'))) {
+        const r = await invoke('ImportPlaylist', text);
+        toast(r.stoppedBecause
+          ? `${r.added} de ${r.total} músicas entraram na fila (${r.stoppedBecause}).`
+          : `${r.added} músicas da playlist entraram na fila.`);
+      } else {
+        await invoke('AddTrack', text);
+      }
       $('#add-url').value = '';
+      closeSearch();
     } catch { /* toast já exibido */ } finally {
-      $('#btn-add').disabled = false;
+      $('#btn-add').disabled = !can('addTracks');
     }
   });
+  $('#btn-search-close').addEventListener('click', closeSearch);
 
   $('#btn-playpause').addEventListener('click', () => {
     if (!state?.current) return;
@@ -218,6 +313,86 @@ function initRoom() {
     $('#audio-gate').hidden = true;
     if (state) player.apply(state);
   });
+}
+
+// ---------------------------------------------------------------- busca e playlist do YouTube
+let searchEnabled = false;
+loadConfig().then((cfg) => {
+  searchEnabled = cfg.buscaYouTube === true;
+  if (searchEnabled) $('#add-url').placeholder = 'Digite o nome da música ou cole um link (YouTube, YouTube Music, Spotify)';
+});
+
+function looksLikeLink(text) {
+  return /^(https?:\/\/|spotify:)/i.test(text) || /^(www\.|m\.|music\.)?(youtube\.com|youtu\.be|open\.spotify\.com)\//i.test(text);
+}
+
+function playlistInfo(text) {
+  try {
+    const u = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text);
+    if (!/(^|\.)youtube\.com$|^youtu\.be$/i.test(u.hostname)) return null;
+    const list = u.searchParams.get('list');
+    if (!list) return null;
+    const hasVideo = u.searchParams.has('v') || u.hostname === 'youtu.be';
+    return { list, hasVideo };
+  } catch { return null; }
+}
+
+function fmtDuration(s) {
+  if (s == null) return '';
+  const h = Math.floor(s / 3600);
+  return h > 0 ? `${h}:${fmtTime(s % 3600).padStart(5, '0')}` : fmtTime(s);
+}
+
+function closeSearch() {
+  $('#search-box').hidden = true;
+  $('#search-results').innerHTML = '';
+}
+
+async function searchYouTube(query) {
+  if (!searchEnabled) {
+    toast('Cole um link do YouTube, YouTube Music ou Spotify.', true);
+    return;
+  }
+  $('#search-box').hidden = false;
+  $('#search-label').textContent = `Buscando "${query}"…`;
+  $('#search-results').innerHTML = '';
+  let results;
+  try {
+    results = await invoke('SearchYouTube', query);
+  } catch {
+    closeSearch();
+    return;
+  }
+  $('#search-label').textContent = results.length
+    ? `Resultados para "${query}"`
+    : `Nada encontrado para "${query}".`;
+  const ul = $('#search-results');
+  for (const r of results) {
+    const li = document.createElement('li');
+    li.className = 'track search-results-item';
+    const thumb = r.thumbnail
+      ? `<img class="thumb" src="${escapeHtml(r.thumbnail)}" alt="" loading="lazy">`
+      : `<div class="thumb">▶️</div>`;
+    li.innerHTML = `
+      ${thumb}
+      <div class="info">
+        <div class="title" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</div>
+        <div class="sub">${escapeHtml(r.channel)}${r.durationSeconds != null ? ' · ' + fmtDuration(r.durationSeconds) : ''}</div>
+      </div>
+      <div class="actions"><button class="btn tiny" title="Adicionar à fila">➕</button></div>`;
+    const btn = li.querySelector('button');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await invoke('AddTrack', `https://www.youtube.com/watch?v=${r.videoId}`);
+        btn.textContent = '✓';
+        btn.title = 'Adicionada';
+      } catch {
+        btn.disabled = false;
+      }
+    });
+    ul.appendChild(li);
+  }
 }
 
 // ---------------------------------------------------------------- render
@@ -277,7 +452,7 @@ function trackItem(t, idx, actionsHtml) {
   const li = document.createElement('li');
   li.className = 'track';
   const thumb = t.thumbnail
-    ? `<img class="thumb" src="${t.thumbnail}" alt="" loading="lazy">`
+    ? `<img class="thumb" src="${escapeHtml(t.thumbnail)}" alt="" loading="lazy">`
     : `<div class="thumb">${t.provider === 'spotify' ? '🟢' : '▶️'}</div>`;
   li.innerHTML = `
     <div class="idx">${idx}</div>
@@ -464,6 +639,7 @@ const player = {
   unload() {
     this.loadedTrackId = null;
     this.kind = null;
+    volume.render();
     $('#yt-wrap').hidden = true;
     $('#sp-wrap').hidden = true;
     $('#player-empty').hidden = false;
@@ -479,6 +655,7 @@ const player = {
     $('#yt-wrap').hidden = isSpotify;
     $('#sp-wrap').hidden = !isSpotify;
     this.kind = isSpotify ? 'sp' : 'yt';
+    volume.render();
     this.suppress(2500);
     if (isSpotify) {
       try { this.yt?.stopVideo(); } catch { /* ignora */ }
@@ -540,12 +717,16 @@ const player = {
         events: {
           onReady: () => {
             this.ytReady = true;
+            volume.apply();
             this.suppress(2500);
             if (playing) this.yt.playVideo();
           },
           onStateChange: (e) => this.onYtState(e.data),
-          onError: () => {
-            toast('O YouTube não permitiu tocar este vídeo aqui (bloqueio de incorporação).', true);
+          onError: (e) => {
+            const blocked = e.data === 101 || e.data === 150;
+            toast(blocked && openedByIp
+              ? `O YouTube bloqueia esta música quando a jam é aberta pelo IP. Abra por ${preferredUrl || 'o nome do PC servidor'}.`
+              : 'O YouTube não permitiu tocar este vídeo aqui (bloqueio de incorporação).', true);
             if (amHost()) invoke('TrackEnded', this.loadedTrackId).catch(() => {});
           },
         },
@@ -553,6 +734,7 @@ const player = {
       return;
     }
     this.yt.loadVideoById({ videoId: track.externalId, startSeconds: start });
+    volume.apply();
     if (!playing) setTimeout(() => this.yt.pauseVideo(), 600);
   },
 
@@ -627,6 +809,64 @@ const player = {
   },
 };
 
+// ---------------------------------------------------------------- volume individual
+// Cada pessoa ajusta o volume do próprio player; nada vai para o servidor
+// e o volume do PC não muda. Fica salvo neste navegador.
+const volume = {
+  level: (() => {
+    const v = parseInt(localStorage.getItem('jam.volume') ?? '', 10);
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 80;
+  })(),
+  muted: localStorage.getItem('jam.muted') === '1',
+
+  init() {
+    const slider = $('#volume');
+    slider.value = this.level;
+    slider.addEventListener('input', () => {
+      this.level = Number(slider.value);
+      if (this.level > 0) this.muted = false;
+      this.save();
+    });
+    $('#btn-mute').addEventListener('click', () => {
+      this.muted = !this.muted;
+      if (!this.muted && this.level === 0) this.level = 50;
+      this.save();
+    });
+    this.render();
+  },
+
+  save() {
+    localStorage.setItem('jam.volume', String(this.level));
+    localStorage.setItem('jam.muted', this.muted ? '1' : '0');
+    this.apply();
+  },
+
+  effective() { return this.muted ? 0 : this.level; },
+
+  /** Aplica no player do YouTube (o embed do Spotify não tem API de volume). */
+  apply() {
+    this.render();
+    const yt = player.yt;
+    if (!player.ytReady || !yt?.setVolume) return;
+    try {
+      yt.setVolume(this.level);
+      if (this.muted || this.level === 0) yt.mute(); else yt.unMute();
+    } catch { /* player ainda carregando */ }
+  },
+
+  render() {
+    const v = this.effective();
+    $('#volume').value = v;
+    $('#volume-val').textContent = `${v}%`;
+    $('#btn-mute').textContent = v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊';
+    $('#btn-mute').title = this.muted ? 'Voltar o som (só para você)' : 'Silenciar só para você';
+    const spotify = player.kind === 'sp';
+    $('#volume').disabled = spotify;
+    $('#btn-mute').disabled = spotify;
+    $('#volume-hint').hidden = !spotify;
+  },
+};
+
 // APIs externas
 window.onYouTubeIframeAPIReady = () => {
   player.ytApiReady = true;
@@ -693,3 +933,4 @@ setInterval(() => {
 // ---------------------------------------------------------------- boot
 initLanding();
 initRoom();
+volume.init();

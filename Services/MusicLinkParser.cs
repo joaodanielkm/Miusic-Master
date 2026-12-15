@@ -20,6 +20,30 @@ public static partial class MusicLinkParser
     [GeneratedRegex(@"^/(?:shorts|embed|live|v)/([A-Za-z0-9_-]{11})")]
     private static partial Regex YouTubePathRegex();
 
+    [GeneratedRegex("^[A-Za-z0-9_-]{10,64}$")]
+    private static partial Regex PlaylistIdRegex();
+
+    /// <summary>Lê o parâmetro list= de um link do YouTube / YouTube Music.</summary>
+    public static bool TryParsePlaylist(string? input, out string playlistId, out bool isMusic)
+    {
+        playlistId = "";
+        isMusic = false;
+        if (string.IsNullOrWhiteSpace(input)) return false;
+        input = input.Trim();
+        if (!input.Contains("://")) input = "https://" + input;
+        if (!Uri.TryCreate(input, UriKind.Absolute, out var uri)) return false;
+
+        var host = uri.Host.ToLowerInvariant();
+        if (host.StartsWith("www.")) host = host[4..];
+        isMusic = host == "music.youtube.com";
+        if (!(isMusic || host is "youtube.com" or "m.youtube.com" or "youtu.be")) return false;
+
+        var list = System.Web.HttpUtility.ParseQueryString(uri.Query)["list"];
+        if (string.IsNullOrEmpty(list) || !PlaylistIdRegex().IsMatch(list)) return false;
+        playlistId = list;
+        return true;
+    }
+
     public static bool TryParse(string? input, out ParsedLink? result)
     {
         result = null;
